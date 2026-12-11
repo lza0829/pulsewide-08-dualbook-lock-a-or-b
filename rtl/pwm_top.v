@@ -1,5 +1,5 @@
 `include "pwm_params.vh"
-// 合装顶层：周期 + 占空 + 死区 + 边沿 + 四只空钩
+// 合装顶层：周期 + 占空 + 双路权威 + 死区 + 边沿 + 四只空钩
 module pwm_top (
     input  wire       clk,
     input  wire       rst_n,
@@ -19,20 +19,48 @@ module pwm_top (
     output wire       a_seen,
     output wire       b_seen,
     output wire [3:0] accepted_id,
-    output wire       batch_reject
+    output wire       batch_reject,
+    // 双路权威外接面（追加在末尾，旧试验台按名连接不受影响）
+    input  wire       dual_en,      // 1=双路占空设定同时装入，权威钩接管占空比较
+    input  wire [7:0] duty_a,       // 甲路占空设定
+    input  wire [7:0] duty_b,       // 乙路占空设定
+    input  wire       a_loaded,     // 甲路设定已装入
+    input  wire       b_loaded,     // 乙路设定已装入
+    input  wire       lock_a,       // 1=以甲为准；0=以乙为准
+    output wire [7:0] duty_live_out,// 实际参与占空比较的高拍档位（权威路）
+    output wire       authority_a,  // 终局采纳的权威路：1=甲，0=乙
+    output wire       dual_conflict // 双路占空设定发生冲突
 );
     wire [7:0] period_live;
     wire [7:0] duty_live;
+    wire [7:0] duty_cmp;
+    reg  [7:0] duty_sel;
     wire [7:0] count;
     wire       wrap;
     wire       raw_high;
     wire       out_high;
     wire       out_low;
 
+    // 占空选择：双路权威钩接管时用裁定后的档位，否则维持单路原有路径。
+    // 用 if 而非三目，未接 dual_en 的旧试验台（悬空为 z）按单路走，不会传染 x。
+    always @* begin
+        if (dual_en)
+            duty_sel = duty_cmp;
+        else
+            duty_sel = duty_live;
+    end
+
     mid_reload u_mid (
         .clk(clk), .rst_n(rst_n), .load_pulse(load_pulse),
         .period_in(period_cfg), .duty_in(duty_cfg),
         .period_live(period_live), .duty_live(duty_live)
+    );
+
+    // 双路权威钩：单路装载照旧走 duty_live；双路冲突时按 lock_a 裁定唯一权威路。
+    dual_lock u_lock (
+        .duty_a(duty_a), .duty_b(duty_b),
+        .a_loaded(a_loaded), .b_loaded(b_loaded), .lock_a(lock_a),
+        .duty_eff(duty_cmp), .authority_a(authority_a), .conflict(dual_conflict)
     );
 
     period_counter u_cnt (
@@ -41,7 +69,9 @@ module pwm_top (
     );
 
     duty_compare u_duty (
-        .count(count), .duty(duty_live), .high(raw_high)
+        .count(count),
+        .duty(duty_sel),
+        .high(raw_high)
     );
 
     deadtime_insert u_dead (
@@ -74,4 +104,5 @@ module pwm_top (
 
     assign count_out = count;
     assign wrap_out = wrap;
+    assign duty_live_out = duty_sel;
 endmodule

@@ -170,3 +170,67 @@ th { color: var(--muted); font-weight: 500; }
   }
   .brandmark { font-size: 1.6rem; letter-spacing: 0.08em; }
 }
+
+/* 双路权威台账：样本卡、灯色、翻面台账与拨杆 */
+.scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.8rem;
+}
+.scenario {
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--line);
+  border-radius: 4px;
+  padding: 0.7rem 0.8rem;
+  background: rgba(26, 34, 44, 0.02);
+}
+.scenario.lit { border-top-color: var(--ok); }
+.scenario.dim { border-top-color: var(--bad); }
+.scenario header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.scenario h3 { font-size: 0.98rem; margin: 0; font-weight: 600; }
+.scenario .lamp {
+  font-size: 0.8rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.scenario .lamp.on { background: rgba(45, 122, 87, 0.14); color: var(--ok); }
+.scenario .lamp.off { background: rgba(163, 59, 44, 0.14); color: var(--bad); }
+.scenario-role { color: var(--muted); font-size: 0.82rem; margin: 0.4rem 0; }
+.scenario-cfg { font-size: 0.8rem; margin: 0.3rem 0 0.5rem; }
+.scenario-counts {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.25rem 0.6rem;
+  margin: 0;
+  font-size: 0.8rem;
+}
+.scenario-counts div { display: flex; justify-content: space-between; }
+.scenario-counts dt { color: var(--muted); }
+.scenario-counts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.flip-ledger { margin-top: 0.9rem; }
+.caliber-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+.caliber-now { font-size: 0.85rem; color: var(--muted); margin-right: 0.4rem; }
+.caliber-btn {
+  font: inherit;
+  font-size: 0.82rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+.caliber-btn.active { border-color: var(--ok); color: var(--ok); }
+.caliber-btn:disabled { cursor: default; opacity: 0.75; }

@@ -20,6 +20,7 @@ const NAV = [
   ["/dead", "死区空隙"],
   ["/mid", "中途改册"],
   ["/neighbor", "双路旁听"],
+  ["/dual", "双路权威"],
   ["/batch", "合装名册"],
   ["/wave", "波形巡检"],
   ["/synth", "综合晒单"],
@@ -27,7 +28,7 @@ const NAV = [
   ["/guide", "入门导读"],
 ];
 
-function Panel({ title, data, err, busy, onRefresh, extra }) {
+function Panel({ title, data, err, busy, onRefresh, extra, rich = false }) {
   return (
     <section className="panel">
       <div className="panel-tools">
@@ -56,6 +57,8 @@ function Panel({ title, data, err, busy, onRefresh, extra }) {
             ))}
         </ol>
       )}
+      {rich && data?.samples && <AuthoritySamples samples={data.samples} />}
+      {rich && data?.flip && <FlipLedger flip={data.flip} />}
       {typeof data?.report === "string" && data.report && (
         <pre className="memo">{data.report}</pre>
       )}
@@ -83,6 +86,85 @@ function Panel({ title, data, err, busy, onRefresh, extra }) {
   );
 }
 
+const AUTHORITY_OPTIONS = [
+  ["dual_lock_a", "以甲为准", "双路冲突只采纳甲路高拍，乙路设定无权单独改灯"],
+  ["dual_lock_b", "以乙为准", "双路冲突只采纳乙路高拍，甲路设定不得越权"],
+];
+
+function AuthoritySamples({ samples }) {
+  if (!samples?.length) return null;
+  return (
+    <div className="scenario-grid">
+      {samples.map((s) => (
+        <article key={s.id} className={"scenario" + (s.pass ? " lit" : " dim")}>
+          <header>
+            <h3>{s.name}</h3>
+            <span className={"lamp " + (s.pass ? "on" : "off")}>{s.lamp}</span>
+          </header>
+          <p className="scenario-role">{s.role}</p>
+          <p className="scenario-cfg">
+            甲路写入 {s.duty_a}（{s.a_loaded ? "已装" : "空"}） · 乙路写入 {s.duty_b}（
+            {s.b_loaded ? "已装" : "空"}）
+          </p>
+          <dl className="scenario-counts">
+            <div><dt>权威路</dt><dd>{s.route}</dd></div>
+            <div><dt>采用档位</dt><dd>{s.duty_eff}</dd></div>
+            <div><dt>高拍</dt><dd>{s.highs}</dd></div>
+            <div><dt>冲突</dt><dd>{s.conflict ? "是" : "否"}</dd></div>
+          </dl>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function FlipLedger({ flip }) {
+  if (!flip?.pair) return null;
+  return (
+    <table className="flip-ledger">
+      <thead>
+        <tr>
+          <th>翻面样本</th>
+          <th>以甲为准</th>
+          <th>以乙为准</th>
+          <th>结论是否对调</th>
+        </tr>
+      </thead>
+      <tbody>
+        {Object.entries(flip.pair).map(([sid, p]) => (
+          <tr key={sid}>
+            <td>{p.name}</td>
+            <td>{p.under_a}</td>
+            <td>{p.under_b}</td>
+            <td>{p.flips ? "对调" : "未对调"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function AuthorityBar({ data, onFlip, busy }) {
+  if (!data?.options?.length) return null;
+  return (
+    <div className="caliber-bar">
+      <span className="caliber-now">当前权威：{data.authority_label}</span>
+      {AUTHORITY_OPTIONS.map(([id, label, hint]) => (
+        <button
+          key={id}
+          type="button"
+          title={hint}
+          disabled={busy || data.authority === id}
+          className={data.authority === id ? "caliber-btn active" : "caliber-btn"}
+          onClick={() => onFlip(id)}
+        >
+          拨到{label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function useUi(path, method = "GET") {
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
@@ -105,7 +187,7 @@ function useUi(path, method = "GET") {
   return { data, err, busy, load };
 }
 
-function Page({ title, path, method = "GET", runLabel }) {
+function Page({ title, path, method = "GET", runLabel, rich = false }) {
   const { data, err, busy, load } = useUi(path, method);
   return (
     <Panel
@@ -113,6 +195,7 @@ function Page({ title, path, method = "GET", runLabel }) {
       data={data}
       err={err}
       busy={busy}
+      rich={rich}
       onRefresh={method === "GET" ? load : undefined}
       extra={
         method === "POST" ? (
@@ -121,6 +204,41 @@ function Page({ title, path, method = "GET", runLabel }) {
           </button>
         ) : null
       }
+    />
+  );
+}
+
+function DualPage() {
+  const { data, err, busy, load } = useUi("/api/dual");
+  const [flipBusy, setFlipBusy] = useState(false);
+  const [flipErr, setFlipErr] = useState("");
+  const flip = useCallback(
+    async (authority) => {
+      setFlipBusy(true);
+      setFlipErr("");
+      try {
+        await api("/api/dual/authority", {
+          method: "POST",
+          body: JSON.stringify({ authority }),
+        });
+        await load();
+      } catch (e) {
+        setFlipErr(String(e.message || e));
+      } finally {
+        setFlipBusy(false);
+      }
+    },
+    [load]
+  );
+  return (
+    <Panel
+      title="双路权威"
+      data={data}
+      err={err || flipErr}
+      busy={busy}
+      onRefresh={load}
+      rich
+      extra={<AuthorityBar data={data} onFlip={flip} busy={busy || flipBusy} />}
     />
   );
 }
@@ -141,11 +259,12 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Page title="脉册开场" path="/api/catalog" />} />
             <Route path="/period" element={<Page title="周期刻度" path="/api/period" />} />
-            <Route path="/duty" element={<Page title="占空对照" path="/api/duty" method="POST" runLabel="跑占空" />} />
+            <Route path="/duty" element={<Page title="占空对照" path="/api/duty" method="POST" runLabel="跑占空" rich />} />
             <Route path="/edges" element={<Page title="高低边沿" path="/api/edges" />} />
             <Route path="/dead" element={<Page title="死区空隙" path="/api/dead" method="POST" runLabel="跑死区" />} />
             <Route path="/mid" element={<Page title="中途改册" path="/api/mid" method="POST" runLabel="跑改册" />} />
             <Route path="/neighbor" element={<Page title="双路旁听" path="/api/neighbor" method="POST" runLabel="跑旁听" />} />
+            <Route path="/dual" element={<DualPage />} />
             <Route path="/batch" element={<Page title="合装名册" path="/api/batch" method="POST" runLabel="跑合装" />} />
             <Route path="/wave" element={<Page title="波形巡检" path="/api/wave" method="POST" runLabel="跑波形" />} />
             <Route path="/synth" element={<Page title="综合晒单" path="/api/synth" method="POST" runLabel="跑综合" />} />
